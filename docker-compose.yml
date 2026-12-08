@@ -1,0 +1,83 @@
+services:
+    app:
+        build:
+            context: .
+            dockerfile: docker/php/Dockerfile
+            args:
+                USER_ID: ${HOST_UID:-1000}
+                GROUP_ID: ${HOST_GID:-1000}
+        image: emissor-nf-php
+        container_name: emissor_nf_app
+        restart: unless-stopped
+        volumes:
+            - ./:/var/www
+        depends_on:
+            - db
+        networks: [emissor]
+
+    nginx:
+        image: nginx:alpine
+        container_name: emissor_nf_nginx
+        restart: unless-stopped
+        ports:
+            - '${HOST_HTTP_PORT:-8090}:80'
+        volumes:
+            - ./:/var/www
+            - ./docker/nginx/default.conf:/etc/nginx/conf.d/default.conf
+        depends_on: [app]
+        networks: [emissor]
+
+    # Fila: importação do sisbrasfute, emissão/consulta/cancelamento de NFS-e
+    worker:
+        image: emissor-nf-php
+        container_name: emissor_nf_worker
+        restart: unless-stopped
+        volumes:
+            - ./:/var/www
+        command: php artisan queue:work --queue=nfse,import,default --tries=3 --backoff=30 --max-time=3600
+        depends_on: [app, db]
+        networks: [emissor]
+
+    # Agendador: importações periódicas, consulta de lotes pendentes, alerta de certificado
+    scheduler:
+        image: emissor-nf-php
+        container_name: emissor_nf_scheduler
+        restart: unless-stopped
+        volumes:
+            - ./:/var/www
+        command: php artisan schedule:work
+        depends_on: [app, db]
+        networks: [emissor]
+
+    vite:
+        image: emissor-nf-php
+        container_name: emissor_nf_vite
+        volumes:
+            - ./:/var/www
+        command: sh -c "npm install && npm run dev -- --host 0.0.0.0"
+        ports:
+            - '${HOST_VITE_PORT:-5174}:5173'
+        networks: [emissor]
+        profiles: [dev]
+
+    db:
+        image: mysql:8.0
+        container_name: emissor_nf_db
+        restart: unless-stopped
+        environment:
+            MYSQL_DATABASE: emissor_nf
+            MYSQL_ROOT_PASSWORD: root
+            MYSQL_USER: laravel
+            MYSQL_PASSWORD: laravel
+        ports:
+            - '${HOST_DB_PORT:-3309}:3306'
+        volumes:
+            - dbdata:/var/lib/mysql
+        networks: [emissor]
+
+networks:
+    emissor:
+        driver: bridge
+
+volumes:
+    dbdata:
