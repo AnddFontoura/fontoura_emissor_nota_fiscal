@@ -45,6 +45,7 @@ com erro. No fim, ele restaura as rotas do Wayfinder locais (`resources/js/route
    - `pdo_mysql`: banco
    - `openssl`, `dom` e `zlib`: certificado A1, assinatura e envio dos XMLs da NFS-e
    - `sockets`: fila RabbitMQ (`php-amqplib`). Sem ela, a conexão com o CloudAMQP falha
+   - `zip`: exportação mensal dos XMLs (botão "Baixar XMLs" em Notas fiscais)
    - `mbstring`, `fileinfo` e `curl` (normalmente já ativas)
 2. **Fila (CloudAMQP)**: crie as filas da seção [Fila externa](#fila-externa-rabbitmq--cloudamqp) e
    preencha `RABBITMQ_*` no `.env`.

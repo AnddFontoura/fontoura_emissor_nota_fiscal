@@ -8,7 +8,7 @@ import StatusBadge from '@/components/fiscal/StatusBadge.vue';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
 import { money } from '@/lib/format';
-import { index, issueAll, show } from '@/routes/invoices';
+import { index, issueAll, show, xmlExport } from '@/routes/invoices';
 import type { Option, Paginated } from '@/types';
 
 defineOptions({
@@ -59,7 +59,8 @@ function issueDrafts() {
         router.post(issueAll().url, { competence: f.competence || undefined });
 }
 const failed = computed(
-    () => (props.counts.rejected?.count ?? 0) + (props.counts.error?.count ?? 0),
+    () =>
+        (props.counts.rejected?.count ?? 0) + (props.counts.error?.count ?? 0),
 );
 function retryFailed() {
     if (
@@ -72,6 +73,24 @@ function retryFailed() {
             failed: true,
         });
 }
+
+// ZIP com os XMLs do mês para a contabilidade: usa a competência do filtro ou,
+// sem filtro, o mês anterior (o que normalmente se fecha com o contador).
+const exportCompetence = computed(() => {
+    if (f.competence) {
+        return f.competence;
+    }
+    const d = new Date();
+    d.setDate(1);
+    d.setMonth(d.getMonth() - 1);
+
+    return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}`;
+});
+const exportLabel = computed(() => {
+    const [y, m] = exportCompetence.value.split('-');
+
+    return `${m}/${y}`;
+});
 </script>
 
 <template>
@@ -81,6 +100,13 @@ function retryFailed() {
         description="Rascunhos são gerados a partir das receitas; a emissão roda em fila, com nova tentativa automática em falhas de comunicação."
     >
         <template #actions>
+            <Button as-child variant="outline">
+                <a
+                    :href="xmlExport(exportCompetence).url"
+                    title="ZIP com os XMLs das notas autorizadas e canceladas + resumo.csv, para a contabilidade"
+                    >Baixar XMLs de {{ exportLabel }}</a
+                >
+            </Button>
             <Button
                 v-if="canOperate && failed"
                 variant="outline"

@@ -9,6 +9,8 @@ use App\Models\AuditLog;
 use App\Models\Invoice;
 use App\Nfse\Support\Document;
 use App\Services\InvoiceIssuer;
+use App\Services\InvoiceXmlExporter;
+use Carbon\CarbonImmutable;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Gate;
@@ -17,6 +19,7 @@ use Illuminate\Validation\Rule;
 use Inertia\Inertia;
 use Inertia\Response;
 use RuntimeException;
+use Symfony\Component\HttpFoundation\BinaryFileResponse;
 use Symfony\Component\HttpFoundation\StreamedResponse;
 use Throwable;
 
@@ -190,6 +193,26 @@ class InvoiceController extends Controller
         Inertia::flash('toast', ['type' => 'success', 'message' => 'Nota descartada; receitas devolvidas para pendentes.']);
 
         return to_route('invoices.index');
+    }
+
+    /** ZIP com os XMLs das NFS-e autorizadas/canceladas da competência + resumo.csv (para a contabilidade). */
+    public function xmlExport(string $competence, InvoiceXmlExporter $exporter): BinaryFileResponse|RedirectResponse
+    {
+        $month = CarbonImmutable::createFromFormat('!Y-m', $competence);
+        abort_if($month === null, 404);
+
+        try {
+            $path = $exporter->export($month);
+        } catch (RuntimeException $e) {
+            Inertia::flash('toast', ['type' => 'error', 'message' => $e->getMessage()]);
+
+            return back();
+        }
+
+        AuditLog::record('invoice.xml_exported', null, ['competence' => $competence]);
+
+        return response()->download($path, $exporter->fileName($month), ['Content-Type' => 'application/zip'])
+            ->deleteFileAfterSend();
     }
 
     public function xml(Invoice $invoice, string $kind): StreamedResponse

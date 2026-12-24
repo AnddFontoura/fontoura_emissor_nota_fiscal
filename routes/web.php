@@ -53,6 +53,7 @@ Route::middleware(['auth', 'verified'])->group(function () {
 
         Route::get('invoices', [InvoiceController::class, 'index'])->name('invoices.index');
         Route::post('invoices/issue-all', [InvoiceController::class, 'issueAll'])->name('invoices.issue-all');
+        Route::get('invoices/xml-export/{competence}', [InvoiceController::class, 'xmlExport'])->where('competence', '\d{4}-\d{2}')->name('invoices.xml-export');
         Route::get('invoices/{invoice:uuid}', [InvoiceController::class, 'show'])->name('invoices.show');
         Route::post('invoices/{invoice:uuid}/issue', [InvoiceController::class, 'issue'])->name('invoices.issue');
         Route::post('invoices/{invoice:uuid}/cancel', [InvoiceController::class, 'cancel'])->name('invoices.cancel');
