@@ -118,9 +118,20 @@ RABBITMQ_SSL_VERIFY_PEER=true
 Basta **uma** entrada, **a cada minuto**. Ela dispara o agendador (`nfse:sync`, `nfse:auto-issue`,
 `nfse:certificates-check`) e os workers das filas:
 
+*Personalizado*, frequência `* * * * *`:
+
 ```
-cd ~/domains/fontouradesenvolvimento.com.br/public_html/emissor_nota_fiscal && php artisan schedule:run >> /dev/null 2>&1
+php /home/u878239129/domains/fontouradesenvolvimento.com.br/public_html/emissor_nota_fiscal/artisan schedule:run >> /dev/null 2>&1
 ```
+
+**Sem SSH:** para rodar um comando avulso (`migrate --force`, `optimize`, `rabbitmq:check`), crie um cron
+temporário que grava a saída num arquivo, por exemplo
+`php .../emissor_nota_fiscal/artisan rabbitmq:check > /home/u878239129/rabbit.txt 2>&1`. Depois leia o
+arquivo no Gerenciador de Arquivos e apague o cron.
+
+**Diagnóstico da fila:** `php artisan rabbitmq:check` mostra a configuração efetiva (sem a senha), testa
+a conexão e explica o erro. Lembre que a porta do AMQP no CloudAMQP é **5671**: 8883 é MQTT, e com ela
+dá "Broken pipe or closed connection".
 
 Se antes você tinha criado um cron com `queue:work --stop-when-empty` (da fila `database`), **apague-o**.
 Se o PHP do cron não for o mesmo do site, use o caminho completo, por exemplo `/opt/alt/php83/usr/bin/php`.

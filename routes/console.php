@@ -5,14 +5,17 @@ use App\Jobs\IssueInvoiceJob;
 use App\Jobs\SyncRevenueSourceJob;
 use App\Models\Certificate;
 use App\Models\Company;
+use App\Models\Invoice;
 use App\Models\RevenueSource;
 use App\Notifications\CertificateExpiringNotification;
 use App\Services\InvoicePlanner;
 use App\Tenancy\CurrentCompany;
 use Illuminate\Support\Facades\Artisan;
+use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Notification;
 use Illuminate\Support\Facades\Queue;
 use Illuminate\Support\Facades\Schedule;
+use Illuminate\Support\Facades\Schema;
 
 Artisan::command('nfse:sync {--source= : ID da origem (padrão: todas com importação automática)}', function () {
     $query = RevenueSource::withoutGlobalScopes()->where('active', true);
@@ -57,6 +60,39 @@ Artisan::command('nfse:certificates-check', function () {
             $this->warn("{$company->displayName()}: certificado vence em {$certificate->valid_to->format('d/m/Y')}");
         });
 })->purpose('Avisa por e-mail sobre certificados A1 perto do vencimento');
+
+Artisan::command('nfse:requeue {--minutes=15 : Só notas paradas em "Na fila" há pelo menos N minutos} {--dry-run : Só mostra, não reenfileira}', function () {
+    // Notas em "Na fila" cujo job se perdeu (ex.: enfileirado na fila "database"
+    // antes da troca para o RabbitMQ). É seguro reenfileirar: o job ignora nota
+    // já autorizada, trava por nota (WithoutOverlapping) e consulta a DPS antes
+    // de reenviar, então não há nota duplicada.
+    $minutes = (int) $this->option('minutes');
+    $ids = Invoice::withoutGlobalScopes()
+        ->where('status', InvoiceStatus::Queued)
+        ->where('updated_at', '<=', now()->subMinutes($minutes))
+        ->orderBy('id')
+        ->pluck('id');
+
+    $this->info('Conexão da fila: '.config('queue.default').' | fila de emissão: '.config('queue.queues.nfse'));
+    $this->info("Notas paradas em \"Na fila\" há {$minutes}+ min: {$ids->count()}");
+
+    $staleDbJobs = Schema::hasTable('jobs')
+        ? DB::table('jobs')->count()
+        : 0;
+    if (config('queue.default') !== 'database' && $staleDbJobs > 0) {
+        $this->warn("Há {$staleDbJobs} job(s) antigos na tabela \"jobs\" (fila database), que ninguém processa em produção.");
+        $this->warn('Depois de reenfileirar, limpe com: php artisan queue:clear database --queue=nfse,emissor_nfse,import,emissor_import,default --force');
+    }
+
+    if ($this->option('dry-run') || $ids->isEmpty()) {
+        return 0;
+    }
+
+    $ids->each(fn (int $id) => IssueInvoiceJob::dispatch($id));
+    $this->info("{$ids->count()} nota(s) reenfileirada(s). Elas serão emitidas pelo worker da fila (cron, a cada minuto).");
+
+    return 0;
+})->purpose('Reenfileira notas presas em "Na fila" (job perdido)');
 
 Artisan::command('rabbitmq:check', function () {
     $config = config('queue.connections.rabbitmq');
