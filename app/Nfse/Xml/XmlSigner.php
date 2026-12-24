@@ -76,7 +76,14 @@ class XmlSigner
         $x509Data = $this->child($dom, $keyInfo, 'X509Data');
         $this->child($dom, $x509Data, 'X509Certificate', [], $certificate->certificateBody());
 
-        return $dom->saveXML($dom->documentElement) ?: throw new RuntimeException('Falha ao serializar XML assinado.');
+        // A Sefin exige a declaração XML com encoding="UTF-8" (rejeição E1229).
+        // loadXML() de um XML sem declaração zera $dom->encoding, então ela é fixada aqui.
+        $dom->xmlVersion = '1.0';
+        $dom->encoding = 'UTF-8';
+
+        $signed = $dom->saveXML() ?: throw new RuntimeException('Falha ao serializar XML assinado.');
+
+        return rtrim($signed, "\n");
     }
 
     /** Confere o DigestValue e a assinatura de um XML assinado (usado nos testes e diagnósticos). */

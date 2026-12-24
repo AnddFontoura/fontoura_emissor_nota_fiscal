@@ -85,6 +85,7 @@ class CertificateAndSignatureTest extends TestCase
         $signed = $signer->sign($xml, 'infDPS', $loaded);
 
         $this->assertTrue($signer->verify($signed, 'infDPS'));
+        $this->assertStringStartsWith('<?xml version="1.0" encoding="UTF-8"?>', $signed);
 
         $dom = new DOMDocument;
         $dom->loadXML($signed);

@@ -146,6 +146,10 @@ class DpsBuilder
     {
         $el = $this->dom->createElementNS(self::NS, $name);
         if ($value !== null) {
+            // Dados vindos da origem (ex.: nome do tomador numa conexão latin1) podem não ser UTF-8.
+            if (! mb_check_encoding($value, 'UTF-8')) {
+                $value = mb_convert_encoding($value, 'UTF-8', 'Windows-1252');
+            }
             $el->appendChild($this->dom->createTextNode($value));
         }
         $parent->appendChild($el);
