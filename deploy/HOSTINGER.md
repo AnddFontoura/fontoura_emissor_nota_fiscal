@@ -7,12 +7,19 @@ Nada disso muda o projeto local: o pacote é gerado à parte em `dist/`.
 ## 1. Gerar o pacote (na sua máquina)
 
 ```bash
-./deploy/build-hostinger.sh
+./deploy/build-hostinger.sh                                   # usa a URL padrão abaixo
+./deploy/build-hostinger.sh https://outrodominio.com.br/pasta # ou outra URL
 ```
+
+A URL padrão é `https://fontouradesenvolvimento.com.br/emissor_nota_fiscal`. Ela **precisa** ser a URL
+real, porque o front sai do build com os caminhos fixos: as rotas do Wayfinder ficam como
+`/emissor_nota_fiscal/dashboard` e os chunks e fontes do Vite como `/emissor_nota_fiscal/build/...`.
+Se mudar a pasta ou o domínio, gere o pacote de novo. No fim, o script refaz o build local
+(rotas e `public/build`) para o seu ambiente de desenvolvimento continuar funcionando.
 
 Gera:
 
-- `dist/hostinger/`: a pasta pronta (é o conteúdo do `public_html`)
+- `dist/hostinger/`: a pasta pronta (é o conteúdo de `public_html/emissor_nota_fiscal`)
 - `dist/emissor-hostinger.zip`: a mesma coisa zipada
 
 O script:
@@ -36,16 +43,15 @@ O script:
 1. **PHP**: em *Avançado > Configuração do PHP*, escolha **PHP 8.3 ou superior** e confirme
    que as extensões `pdo_mysql`, `mbstring`, `openssl`, `dom`, `intl`, `zip`, `fileinfo` e `bcmath` estão ativas.
 2. **Banco**: crie o banco MySQL e anote o nome, o usuário e a senha (ficam no formato `u123456789_...`).
-3. **Arquivos**: no Gerenciador de Arquivos, apague o `default.php` do `public_html`, envie o
-   `emissor-hostinger.zip` e extraia **dentro** do `public_html`. O `index.php` tem que ficar em
-   `public_html/index.php`, não em `public_html/hostinger/index.php`.
-4. **`.env`**: copie o `.env.example` (que no pacote já vem com valores de produção) para `.env` e preencha
-   `APP_URL`, `DB_*` e `MAIL_*`. Confira também o `NFSE_DEFAULT_DRIVER`, que no exemplo está como `nacional`.
+3. **Arquivos**: crie a pasta `public_html/emissor_nota_fiscal`, envie o `emissor-hostinger.zip`
+   e extraia **dentro dela**. O `index.php` tem que ficar em `public_html/emissor_nota_fiscal/index.php`.
+4. **`.env`**: copie o `.env.example` para `.env`. Ele já vem com valores de produção, e o script já
+   preenche `APP_URL` e `SESSION_PATH` com a subpasta. Falta preencher `DB_*` e `MAIL_*`. Confira também o `NFSE_DEFAULT_DRIVER`, que no exemplo está como `nacional`.
 
 ## 3. Pelo SSH (*Avançado > Acesso SSH*)
 
 ```bash
-cd ~/domains/SEUDOMINIO/public_html
+cd ~/domains/fontouradesenvolvimento.com.br/public_html/emissor_nota_fiscal
 
 php artisan key:generate --force     # só no primeiro deploy
 php artisan migrate --force
@@ -63,11 +69,24 @@ O projeto usa `Schedule` (`nfse:sync` a cada 15 min, `nfse:auto-issue`, `nfse:ce
 worker rodando o tempo todo, então crie dois crons em *Avançado > Cron Jobs*, ambos **a cada minuto**:
 
 ```
-cd ~/domains/SEUDOMINIO/public_html && php artisan schedule:run >> /dev/null 2>&1
-cd ~/domains/SEUDOMINIO/public_html && php artisan queue:work --stop-when-empty --max-time=55 >> /dev/null 2>&1
+cd ~/domains/fontouradesenvolvimento.com.br/public_html/emissor_nota_fiscal && php artisan schedule:run >> /dev/null 2>&1
+cd ~/domains/fontouradesenvolvimento.com.br/public_html/emissor_nota_fiscal && php artisan queue:work --stop-when-empty --max-time=55 >> /dev/null 2>&1
 ```
 
 Se o PHP do cron não for o mesmo do site, use o caminho completo, por exemplo `/opt/alt/php83/usr/bin/php`.
+
+## Rodando numa subpasta
+
+Além do build com a URL certa, o código foi ajustado para não depender da raiz do domínio:
+
+- `Route::redirect()` devolve um `Location` relativo à raiz (`/dashboard`, sem a subpasta). As rotas
+  `/` e `/settings` agora usam `redirect()->route(...)`, que gera a URL completa.
+- Os favicons no `app.blade.php` usam `asset()`.
+- Os componentes de passkey usam as rotas do Wayfinder em vez dos padrões do `@laravel/passkeys`,
+  que são fixos na raiz.
+
+No código novo, evite caminhos absolutos fixos (`'/algo'`). Use as rotas do Wayfinder no front e
+`route()`/`asset()`/`redirect()->route()` no back.
 
 ## Atualizações seguintes
 

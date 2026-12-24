@@ -11,7 +11,9 @@ use App\Http\Controllers\Fiscal\ServiceProfileController;
 use App\Http\Controllers\Fiscal\TaxAssessmentController;
 use Illuminate\Support\Facades\Route;
 
-Route::redirect('/', '/dashboard')->name('home');
+// redirect()->route() gera URL absoluta (com a subpasta, quando houver);
+// Route::redirect() devolve um Location relativo à raiz do domínio.
+Route::get('/', fn () => redirect()->route('dashboard'))->name('home');
 
 Route::middleware(['auth', 'verified'])->group(function () {
     // Empresas: listar/criar não exigem empresa selecionada

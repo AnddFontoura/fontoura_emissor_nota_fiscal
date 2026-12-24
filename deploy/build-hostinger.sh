@@ -11,7 +11,13 @@
 #   dist/hostinger/              -> pasta pronta (conteúdo do public_html)
 #   dist/emissor-hostinger.zip   -> mesma coisa zipada, para subir no Gerenciador de Arquivos
 #
-# Uso: ./deploy/build-hostinger.sh
+# Uso: ./deploy/build-hostinger.sh [URL de produção]
+#      (padrão: https://fontouradesenvolvimento.com.br/emissor_nota_fiscal)
+#
+# A URL importa no build porque o front sai com os caminhos "chumbados":
+#   - Wayfinder gera as rotas do JS com o caminho do APP_URL (/emissor_nota_fiscal/dashboard)
+#   - Vite gera o caminho dos chunks/fontes com o ASSET_URL (/emissor_nota_fiscal/build/...)
+# Se mudar a pasta ou o domínio, gere o pacote de novo.
 #
 set -euo pipefail
 
@@ -20,13 +26,33 @@ OUT="$ROOT/dist/hostinger"
 ZIP="$ROOT/dist/emissor-hostinger.zip"
 TPL="$ROOT/deploy/hostinger"
 
+PROD_URL="${1:-https://fontouradesenvolvimento.com.br/emissor_nota_fiscal}"
+PROD_URL="${PROD_URL%/}"
+# Caminho da subpasta ("/emissor_nota_fiscal"), ou vazio se estiver na raiz do domínio
+BASE_PATH="$(php -r 'echo rtrim(parse_url($argv[1], PHP_URL_PATH) ?? "", "/");' "$PROD_URL")"
+
 cd "$ROOT"
 
 step() { printf '\n\033[1;34m==> %s\033[0m\n' "$1"; }
 
-step "1/6 Build do front-end"
+# O build regrava resources/js/{routes,actions} e public/build com o prefixo de
+# produção; ao sair (com sucesso ou erro) refaz o build com o .env local.
+restore_local() {
+    step "Restaurando build local (rotas do Wayfinder + public/build)"
+    npm run build >/dev/null 2>&1 \
+        || echo "AVISO: rode 'npm run build' para restaurar o build local." >&2
+}
+trap restore_local EXIT
+
+step "1/6 Build do front-end para $PROD_URL"
 [ -d node_modules ] || npm ci
-npm run build
+APP_URL="$PROD_URL" ASSET_URL="$BASE_PATH" npm run build
+
+# Garante que o prefixo realmente entrou no JS antes de seguir
+if [ -n "$BASE_PATH" ] && ! grep -q "$BASE_PATH/dashboard" resources/js/routes/index.ts; then
+    echo "ERRO: as rotas do Wayfinder não saíram com o prefixo $BASE_PATH." >&2
+    exit 1
+fi
 
 step "2/6 Copiando arquivos do projeto para dist/hostinger"
 rm -rf "$OUT" "$ZIP"
@@ -76,6 +102,7 @@ rmdir "$OUT/public"
 cp "$TPL/index.php" "$OUT/index.php"
 cp "$TPL/.htaccess" "$OUT/.htaccess"
 cp "$TPL/.env.production.example" "$OUT/.env.example"
+sed -i -e "s#^APP_URL=.*#APP_URL=$PROD_URL#" -e "s#^SESSION_PATH=.*#SESSION_PATH=${BASE_PATH:-/}#" "$OUT/.env.example"
 
 step "5/6 Limpando caches"
 rm -f "$OUT"/bootstrap/cache/{config,routes-v7,events,services}.php

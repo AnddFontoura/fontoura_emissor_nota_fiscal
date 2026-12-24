@@ -7,6 +7,8 @@ import InputError from '@/components/InputError.vue';
 import { Button } from '@/components/ui/button';
 import { Separator } from '@/components/ui/separator';
 import { Spinner } from '@/components/ui/spinner';
+import { dashboard } from '@/routes';
+import { login, loginOptions } from '@/routes/passkey';
 
 type Props = {
     routes?: {
@@ -20,17 +22,15 @@ type Props = {
 
 const props = defineProps<Props>();
 
+// As rotas vêm sempre do Wayfinder (e não dos padrões do @laravel/passkeys,
+// que são fixos na raiz) para funcionar com o app numa subpasta.
 const { verify, isLoading, error, isSupported } = usePasskeyVerify({
-    ...(props.routes
-        ? {
-              routes: {
-                  options: props.routes.options.url,
-                  submit: props.routes.submit.url,
-              },
-          }
-        : {}),
+    routes: {
+        options: (props.routes?.options ?? loginOptions()).url,
+        submit: (props.routes?.submit ?? login()).url,
+    },
     onSuccess: (response) => {
-        router.visit(response.redirect ?? '/dashboard');
+        router.visit(response.redirect ?? dashboard().url);
     },
 });
 </script>
