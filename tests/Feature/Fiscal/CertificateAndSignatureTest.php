@@ -94,6 +94,10 @@ class CertificateAndSignatureTest extends TestCase
         $this->assertSame('2', $dom->getElementsByTagName('tpAmb')->item(0)->textContent);
         $this->assertSame('3', $dom->getElementsByTagName('opSimpNac')->item(0)->textContent);
 
+        // ME/EPP: totTrib só com pTotTribSN (indTotTrib gera E0712), mesmo sem apuração
+        $this->assertSame(0, $dom->getElementsByTagName('indTotTrib')->length);
+        $this->assertNotSame('', $dom->getElementsByTagName('pTotTribSN')->item(0)?->textContent ?? '');
+
         // Adulterar o valor invalida a assinatura
         $this->assertFalse($signer->verify(str_replace('<vServ>15.00</vServ>', '<vServ>1.00</vServ>', $signed), 'infDPS'));
     }

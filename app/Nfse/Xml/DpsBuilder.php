@@ -7,6 +7,7 @@ use App\Models\Company;
 use App\Models\Invoice;
 use App\Nfse\Support\Document;
 use App\Nfse\Support\Money;
+use App\Tax\SimplesNacionalTable;
 use Carbon\CarbonImmutable;
 use DOMDocument;
 use DOMElement;
@@ -134,9 +135,12 @@ class DpsBuilder
         }
 
         $totTrib = $this->el($trib, 'totTrib');
-        if ($company->tax_regime === TaxRegime::SimplesNacional && $simplesTaxRate !== null) {
-            // Lei da Transparência (12.741/12): alíquota do Simples
-            $this->el($totTrib, 'pTotTribSN', number_format($simplesTaxRate, 2, '.', ''));
+        if ($company->tax_regime === TaxRegime::SimplesNacional) {
+            // ME/EPP só pode informar pTotTribSN (indTotTrib é rejeitado: E0712).
+            // Sem apuração ainda, usa a alíquota da 1ª faixa do anexo (efetiva = nominal).
+            $rate = $simplesTaxRate
+                ?? SimplesNacionalTable::ANNEX[$company->simples_annex ?: 'III'][0][0];
+            $this->el($totTrib, 'pTotTribSN', number_format($rate, 2, '.', ''));
         } else {
             $this->el($totTrib, 'indTotTrib', '0'); // 0 = não informar valor aproximado
         }
