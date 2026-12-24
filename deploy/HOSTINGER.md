@@ -41,16 +41,21 @@ com erro. No fim, ele restaura as rotas do Wayfinder locais (`resources/js/route
 
 ## Primeira configuração (uma vez só)
 
-1. **PHP** (*Avançado > Configuração do PHP*): 8.3 ou superior, com `pdo_mysql`, `mbstring`, `openssl`,
-   `dom`, `intl`, `zip`, `fileinfo` e `bcmath`.
-2. **Banco**: crie o MySQL e anote o nome, o usuário e a senha (`u123456789_...`).
-3. **Git** (*Avançado > Git*): repositório `https://github.com/AnddFontoura/fontoura_emissor_nota_fiscal.git`,
+1. **PHP** (*Avançado > Configuração do PHP*): 8.3 ou superior, com as extensões:
+   - `pdo_mysql`: banco
+   - `openssl`, `dom` e `zlib`: certificado A1, assinatura e envio dos XMLs da NFS-e
+   - `sockets`: fila RabbitMQ (`php-amqplib`). Sem ela, a conexão com o CloudAMQP falha
+   - `mbstring`, `fileinfo` e `curl` (normalmente já ativas)
+2. **Fila (CloudAMQP)**: crie as filas da seção [Fila externa](#fila-externa-rabbitmq--cloudamqp) e
+   preencha `RABBITMQ_*` no `.env`.
+3. **Banco**: crie o MySQL e anote o nome, o usuário e a senha (`u123456789_...`).
+4. **Git** (*Avançado > Git*): repositório `https://github.com/AnddFontoura/fontoura_emissor_nota_fiscal.git`,
    branch `main`, diretório `emissor_nota_fiscal`. Se o repositório for privado, cadastre no GitHub a chave
    SSH que o hPanel mostra.
-4. **`.env`**: crie em `public_html/emissor_nota_fiscal/.env` a partir de
+5. **`.env`**: crie em `public_html/emissor_nota_fiscal/.env` a partir de
    [`deploy/.env.production.example`](.env.production.example) e preencha `DB_*` e `MAIL_*`. Mantenha
    `APP_URL` e `SESSION_PATH` com a subpasta. Confira também o `NFSE_DEFAULT_DRIVER`.
-5. **SSH**:
+6. **SSH**:
    ```bash
    cd ~/domains/fontouradesenvolvimento.com.br/public_html/emissor_nota_fiscal
    php artisan key:generate --force
@@ -63,18 +68,65 @@ com erro. No fim, ele restaura as rotas do Wayfinder locais (`resources/js/route
 O `.env` e os arquivos de `storage/` (certificados, XMLs das notas) não são versionados, então os
 deploys (`git pull`) não mexem neles.
 
-## Cron: agendador + fila
+## Fila externa (RabbitMQ / CloudAMQP)
 
-O projeto usa `Schedule` (`nfse:sync` a cada 15 min, `nfse:auto-issue`, `nfse:certificates-check`) e fila
-`database` (`IssueInvoiceJob`, `SyncRevenueSourceJob`). Crie dois crons em *Avançado > Cron Jobs*, ambos
-**a cada minuto**:
+É o mesmo esquema do sisbrasfute. Na Hostinger não dá para manter um `queue:work` rodando, então:
+
+```
+app ──dispatch──► RabbitMQ (CloudAMQP) ◄── cron do hPanel ─► schedule:run (1x por minuto)
+                                              ├─ queue:work rabbitmq --queue=emissor_nfse,emissor_default --stop-when-empty
+                                              └─ queue:work rabbitmq --queue=emissor_import --stop-when-empty
+```
+
+A cada minuto, um worker por fila processa o que houver e sai, então a latência máxima é de cerca de
+1 minuto. Tentativas, backoff e timeout vêm de cada job (`IssueInvoiceJob`: 5 tentativas com espera de
+1 min a 1 h).
+
+### Filas para criar no CloudAMQP
+
+| Fila | Job | Para quê |
+|---|---|---|
+| `emissor_nfse` | `IssueInvoiceJob` | Emissão das NFS-e |
+| `emissor_import` | `SyncRevenueSourceJob` | Importação de receitas (separada para uma importação longa não atrasar a emissão) |
+| `emissor_default` | qualquer outro | Jobs sem fila explícita (hoje não há nenhum, mas é a fila padrão da conexão) |
+
+Crie as três como **durable**, sem outros argumentos (*Queues > Add a new queue* no painel do RabbitMQ).
+O pacote também as cria sozinho no primeiro envio, se o usuário tiver permissão de *configure* no vhost.
+
+- **Mesma instância do sisbrasfute:** pode usar o mesmo vhost. O prefixo `emissor_` evita conflito com
+  `payments`, `emails` etc.
+- **Filas de atraso:** o pacote cria sozinho filas como `emissor_nfse.delay.60000`, usadas no backoff
+  das tentativas. Não precisa criar nem apagar.
+- **Nomes diferentes:** dá para trocar os nomes pelo `.env` com `QUEUE_NFSE`, `QUEUE_IMPORT` e
+  `RABBITMQ_QUEUE`.
+
+### `.env` de produção
+
+```
+QUEUE_CONNECTION=rabbitmq
+RABBITMQ_HOST=...        # da URL amqps://user:senha@host/vhost
+RABBITMQ_PORT=5671
+RABBITMQ_USER=...
+RABBITMQ_PASSWORD=...
+RABBITMQ_VHOST=...
+RABBITMQ_SSL=true
+RABBITMQ_SSL_VERIFY_PEER=true
+```
+
+### Cron do hPanel (*Avançado > Cron Jobs*)
+
+Basta **uma** entrada, **a cada minuto**. Ela dispara o agendador (`nfse:sync`, `nfse:auto-issue`,
+`nfse:certificates-check`) e os workers das filas:
 
 ```
 cd ~/domains/fontouradesenvolvimento.com.br/public_html/emissor_nota_fiscal && php artisan schedule:run >> /dev/null 2>&1
-cd ~/domains/fontouradesenvolvimento.com.br/public_html/emissor_nota_fiscal && php artisan queue:work --stop-when-empty --max-time=55 >> /dev/null 2>&1
 ```
 
+Se antes você tinha criado um cron com `queue:work --stop-when-empty` (da fila `database`), **apague-o**.
 Se o PHP do cron não for o mesmo do site, use o caminho completo, por exemplo `/opt/alt/php83/usr/bin/php`.
+
+> No Docker local a fila continua sendo `database`, processada pelo container `emissor_nf_worker`.
+> Os workers do agendador só rodam com `QUEUE_CONNECTION=rabbitmq`.
 
 ## Código que funciona em subpasta
 
