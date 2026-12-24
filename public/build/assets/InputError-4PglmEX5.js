@@ -1,0 +1,1 @@
+import{B as e,_ as t,m as n,o as r,tt as i,wt as a,x as o}from"./runtime-dom.esm-bundler-CfRygVTE.js";var s={class:`text-sm text-red-600 dark:text-red-500`},c=o({__name:`InputError`,props:{message:{}},setup(o){return(c,l)=>i((e(),t(`div`,null,[n(`p`,s,a(o.message),1)],512)),[[r,o.message]])}});export{c as t};

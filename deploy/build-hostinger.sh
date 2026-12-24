@@ -60,7 +60,7 @@ mkdir -p "$OUT"
 # Usa o .gitignore como fonte da verdade (não leva .env, node_modules, logs,
 # sessões, cache...) e tira o que não serve em produção.
 git ls-files --cached --others --exclude-standard -z \
-    | grep -zvE '^(tests/|docker/|\.github/|deploy/|dist/|docker-compose\.yml$|\.editorconfig$|\.npmrc$|\.gitattributes$|\.gitignore$|phpunit\.xml$)' \
+    | grep -zvE '^(public/build/|tests/|docker/|\.github/|deploy/|dist/|docker-compose\.yml$|\.editorconfig$|\.npmrc$|\.gitattributes$|\.gitignore$|phpunit\.xml$)' \
     | while IFS= read -r -d '' f; do [ -e "$f" ] && printf '%s\0' "$f"; done \
     | rsync -a --from0 --files-from=- ./ "$OUT/"
 

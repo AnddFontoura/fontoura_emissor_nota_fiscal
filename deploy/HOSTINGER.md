@@ -38,6 +38,40 @@ O script:
   Isso é essencial, porque com o `index.php` na raiz o código todo fica dentro do `public_html`.
   `.well-known/` continua liberado (rota de passkeys).
 
+## Deploy pelo Git (recomendado)
+
+A `main` não serve para o deploy direto: ela não tem o front buildado (`public/build` fica no
+`.gitignore`), e o `index.php` dela fica em `public/`. Por isso existe a branch **`hostinger`**,
+que guarda só o pacote pronto, igual ao zip, mas sem o `vendor/`, porque a Hostinger roda o
+`composer install` sozinha.
+
+```bash
+./deploy/publish-hostinger.sh          # builda, commita na branch hostinger e faz push
+NO_PUSH=1 ./deploy/publish-hostinger.sh  # só commita localmente
+```
+
+O script usa um `git worktree` em `dist/`, então não troca a sua branch atual. Cada deploy vira um
+commit `Deploy Hostinger a partir de main@<hash>`. Faça o commit na `main` antes, porque
+alterações não commitadas também entram no pacote (o script avisa).
+
+### Configurar no hPanel (*Avançado > Git*), uma vez só
+
+O deploy pelo Git exige a pasta de destino **vazia** no primeiro deploy:
+
+1. Baixe uma cópia do `.env` e de `storage/app/` do servidor (certificados e XMLs das notas).
+2. Remova o repositório atual no hPanel e apague o conteúdo de `public_html/emissor_nota_fiscal`.
+3. Crie o repositório de novo: URL `https://github.com/AnddFontoura/fontoura_emissor_nota_fiscal.git`,
+   branch **`hostinger`**, diretório `emissor_nota_fiscal`. Se o repositório for privado, cadastre
+   a chave SSH que o hPanel mostra como *Deploy key* no GitHub.
+4. Clique em *Deploy*, devolva o `.env` e o `storage/app/`, e siga os passos de SSH abaixo.
+5. Se quiser, ative o *Auto Deployment* (webhook no GitHub). Ele vai disparar a cada push na branch `hostinger`.
+
+Nos deploys seguintes, rode `./deploy/publish-hostinger.sh`, clique em *Deploy* (se não tiver
+auto-deploy) e, pelo SSH, rode `php artisan migrate --force && php artisan optimize`.
+O `.env` e os arquivos em `storage/` não são versionados, então o `git pull` do servidor não mexe neles.
+
+## Deploy pelo zip (alternativa)
+
 ## 2. No hPanel
 
 1. **PHP**: em *Avançado > Configuração do PHP*, escolha **PHP 8.3 ou superior** e confirme
