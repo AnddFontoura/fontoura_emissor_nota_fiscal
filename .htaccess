@@ -1,0 +1,59 @@
+# .htaccess da RAIZ do repositório, para a Hostinger (deploy pelo Git).
+#
+# O repositório inteiro fica dentro do public_html, então:
+#   - arquivos que existem em public/ (build/, favicon...) são entregues de lá;
+#   - TODO o resto vai para o index.php da raiz (o Laravel responde ou dá 404).
+# Assim .git, .env, vendor/, storage/, app/... nunca são servidos pelo Apache.
+#
+# No ambiente local (Docker/nginx apontando para public/) este arquivo não é usado.
+
+Options -Indexes
+
+<IfModule mod_negotiation.c>
+    Options -MultiViews
+</IfModule>
+
+# Proteção extra caso o mod_rewrite falhe por algum motivo
+<FilesMatch "^\.(env|git|ht)|\.(env|log|sh|md|neon|lock|sql|pfx|p12|pem|key|yml|yaml)$">
+    Require all denied
+</FilesMatch>
+
+<IfModule mod_rewrite.c>
+    RewriteEngine On
+
+    # Handle Authorization Header
+    RewriteCond %{HTTP:Authorization} .
+    RewriteRule .* - [E=HTTP_AUTHORIZATION:%{HTTP:Authorization}]
+
+    # Handle X-XSRF-Token Header
+    RewriteCond %{HTTP:x-xsrf-token} .
+    RewriteRule .* - [E=HTTP_X_XSRF_TOKEN:%{HTTP:X-XSRF-Token}]
+
+    # O front controller fica onde está (não reescrever para public/index.php,
+    # senão o Laravel perde a subpasta nas URLs)
+    RewriteRule ^index\.php$ - [L]
+
+    # Arquivos/pastas ocultos (.git, .env, .htaccess...) vão para o Laravel (404),
+    # exceto .well-known (rota de passkeys)
+    RewriteRule (^|/)\.(?!well-known(/|$)) index.php [L]
+
+    # Assets do Vite
+    RewriteRule ^build/(.+)$ public/build/$1 [L]
+
+    # Arquivos soltos em public/ (favicon, robots.txt...): entrega de lá.
+    # (%2 = caminho absoluto desta pasta, extraído do REQUEST_FILENAME)
+    RewriteCond $1::%{REQUEST_FILENAME} ^(.*)::(.*)\1$
+    RewriteCond %2public/$1 -f
+    RewriteRule ^([^/]+)$ public/$1 [L]
+
+    # Já reescrito para public/ (arquivo estático): não mexer
+    RewriteRule ^public/ - [L]
+
+    # Redirect Trailing Slashes If Not A Folder...
+    RewriteCond %{REQUEST_FILENAME} !-d
+    RewriteCond %{REQUEST_URI} (.+)/$
+    RewriteRule ^ %1 [L,R=308,NE]
+
+    # Todo o resto (inclusive pastas e arquivos internos) vai para o Laravel
+    RewriteRule ^ index.php [L]
+</IfModule>
