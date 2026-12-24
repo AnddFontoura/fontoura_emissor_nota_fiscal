@@ -11,6 +11,7 @@ use App\Services\InvoicePlanner;
 use App\Tenancy\CurrentCompany;
 use Illuminate\Support\Facades\Artisan;
 use Illuminate\Support\Facades\Notification;
+use Illuminate\Support\Facades\Queue;
 use Illuminate\Support\Facades\Schedule;
 
 Artisan::command('nfse:sync {--source= : ID da origem (padrão: todas com importação automática)}', function () {
@@ -56,6 +57,53 @@ Artisan::command('nfse:certificates-check', function () {
             $this->warn("{$company->displayName()}: certificado vence em {$certificate->valid_to->format('d/m/Y')}");
         });
 })->purpose('Avisa por e-mail sobre certificados A1 perto do vencimento');
+
+Artisan::command('rabbitmq:check', function () {
+    $config = config('queue.connections.rabbitmq');
+    $host = $config['hosts'][0];
+
+    $this->line('Configuração efetiva'.(app()->configurationIsCached() ? ' (do CACHE: rode "php artisan optimize" após mudar o .env)' : '').':');
+    $this->table(['Chave', 'Valor'], [
+        ['QUEUE_CONNECTION', config('queue.default')],
+        ['host', $host['host']],
+        ['port', $host['port']],
+        ['vhost', $host['vhost']],
+        ['user', $host['user']],
+        ['password', $host['password'] === '' ? '(vazia)' : strlen((string) $host['password']).' caracteres'],
+        ['secure (TLS)', $config['secure'] ? 'sim' : 'não'],
+        ['extensão sockets', extension_loaded('sockets') ? 'ok' : 'FALTANDO'],
+    ]);
+
+    $otherPorts = [1883 => 'MQTT', 8883 => 'MQTT (TLS)', 61613 => 'STOMP', 61614 => 'STOMP (TLS)', 15672 => 'painel web', 443 => 'HTTPS/painel'];
+    if (isset($otherPorts[(int) $host['port']])) {
+        $this->warn("A porta {$host['port']} é de {$otherPorts[(int) $host['port']]}, não de AMQP. Use 5671 (amqps, com RABBITMQ_SSL=true).");
+    }
+    if ($config['secure'] && (int) $host['port'] === 5672) {
+        $this->warn('TLS ligado na porta 5672 (porta sem TLS). No CloudAMQP use 5671 com RABBITMQ_SSL=true.');
+    }
+    if (! $config['secure'] && (int) $host['port'] === 5671) {
+        $this->warn('TLS desligado na porta 5671 (porta com TLS). Use RABBITMQ_SSL=true.');
+    }
+
+    try {
+        $queue = Queue::connection('rabbitmq');
+        foreach (config('queue.queues') as $name) {
+            $this->info("Conectado. Fila {$name}: ".$queue->size($name).' mensagem(ns).');
+        }
+    } catch (Throwable $e) {
+        $this->error(class_basename($e).': '.$e->getMessage());
+        $this->line(match (true) {
+            str_contains($e->getMessage(), 'ACCESS_REFUSED') => 'Usuário ou senha incorretos.',
+            str_contains($e->getMessage(), 'vhost') => 'Vhost incorreto (no CloudAMQP costuma ser igual ao usuário).',
+            str_contains($e->getMessage(), 'Broken pipe'), str_contains($e->getMessage(), 'closed connection') => 'O servidor fechou a conexão: confira usuário/senha/vhost, TLS x porta e o limite de conexões do plano do CloudAMQP.',
+            default => 'Confira host, porta e se a Hostinger permite saída na porta.',
+        });
+
+        return 1;
+    }
+
+    return 0;
+})->purpose('Testa a conexão com o RabbitMQ (CloudAMQP) e mostra a configuração efetiva');
 
 Schedule::command('nfse:sync')->everyFifteenMinutes()->withoutOverlapping();
 Schedule::command('nfse:auto-issue')->dailyAt('06:00')->withoutOverlapping();
