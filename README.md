@@ -152,3 +152,8 @@ incremental (cursor em `system_revenue.id`) e idempotente.
    o grupo no `DpsBuilder` e ajuste `NFSE_DPS_VERSION`.
 4. Municípios fora do Padrão Nacional precisam de outro driver em
    `app/Nfse/Gateways` (o contrato `NfseGateway` já isola isso).
+
+
+## Subir em produção
+Rode localmente: 
+./deploy/build-hostinger.sh 
