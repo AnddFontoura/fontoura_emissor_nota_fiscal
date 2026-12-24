@@ -17,6 +17,28 @@ return [
 
     /*
     |--------------------------------------------------------------------------
+    | Filas do emissor
+    |--------------------------------------------------------------------------
+    |
+    | Cada tipo de trabalho tem a sua fila, para um não travar o outro (uma
+    | importação longa não atrasa a emissão). Os nomes têm o prefixo "emissor_"
+    | para poderem dividir a mesma instância do CloudAMQP com o sisbrasfute.
+    | Em produção (QUEUE_CONNECTION=rabbitmq) elas são esvaziadas pelo
+    | agendador, a cada minuto (ver routes/console.php).
+    |
+    */
+
+    'queues' => [
+        // Emissão de NFS-e (IssueInvoiceJob)
+        'nfse' => env('QUEUE_NFSE', 'emissor_nfse'),
+        // Importação de receitas das origens (SyncRevenueSourceJob)
+        'import' => env('QUEUE_IMPORT', 'emissor_import'),
+        // Qualquer outro trabalho enfileirado sem fila explícita
+        'default' => env('RABBITMQ_QUEUE', 'emissor_default'),
+    ],
+
+    /*
+    |--------------------------------------------------------------------------
     | Queue Connections
     |--------------------------------------------------------------------------
     |
@@ -71,6 +93,51 @@ return [
             'retry_after' => (int) env('REDIS_QUEUE_RETRY_AFTER', 90),
             'block_for' => null,
             'after_commit' => false,
+        ],
+
+        /*
+        | RabbitMQ (CloudAMQP), o mesmo esquema do sisbrasfute. Na Hostinger não
+        | dá para manter um worker rodando; os jobs ficam guardados no RabbitMQ e
+        | o agendador (cron do hPanel) os processa a cada minuto com
+        | "queue:work --stop-when-empty". CloudAMQP usa amqps (TLS) na porta 5671.
+        */
+        'rabbitmq' => [
+            'driver' => 'rabbitmq',
+            'queue' => env('RABBITMQ_QUEUE', 'emissor_default'),
+            // 'default' monta a conexão pelo AMQPConnectionFactory, que respeita
+            // `secure` + `ssl_options` (TLS). Uma classe *LazyConnection explícita
+            // ignoraria o SSL e falharia no amqps (5671).
+            'connection' => 'default',
+
+            'hosts' => [
+                [
+                    'host' => env('RABBITMQ_HOST', '127.0.0.1'),
+                    'port' => (int) env('RABBITMQ_PORT', 5672),
+                    'user' => env('RABBITMQ_USER', 'guest'),
+                    'password' => env('RABBITMQ_PASSWORD', 'guest'),
+                    'vhost' => env('RABBITMQ_VHOST', '/'),
+                ],
+            ],
+
+            'options' => [
+                'ssl_options' => [
+                    'cafile' => env('RABBITMQ_SSL_CAFILE'),
+                    'local_cert' => env('RABBITMQ_SSL_LOCALCERT'),
+                    'local_key' => env('RABBITMQ_SSL_LOCALKEY'),
+                    'verify_peer' => (bool) env('RABBITMQ_SSL_VERIFY_PEER', true),
+                    'passphrase' => env('RABBITMQ_SSL_PASSPHRASE'),
+                ],
+                'queue' => [
+                    'job' => VladimirYuldashev\LaravelQueueRabbitMQ\Queue\Jobs\RabbitMQJob::class,
+                ],
+            ],
+
+            'secure' => (bool) env('RABBITMQ_SSL', true),
+
+            'worker' => env('RABBITMQ_WORKER', 'default'),
+
+            // Só publica o job depois do commit da transação (o job lê a nota no banco)
+            'after_commit' => true,
         ],
 
         'deferred' => [

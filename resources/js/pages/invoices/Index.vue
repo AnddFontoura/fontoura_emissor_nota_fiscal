@@ -58,6 +58,20 @@ function issueDrafts() {
     if (confirm(`Enviar ${drafts.value} nota(s) em rascunho para emissão?`))
         router.post(issueAll().url, { competence: f.competence || undefined });
 }
+const failed = computed(
+    () => (props.counts.rejected?.count ?? 0) + (props.counts.error?.count ?? 0),
+);
+function retryFailed() {
+    if (
+        confirm(
+            `Reenviar ${failed.value} nota(s) rejeitada(s) ou com erro${f.competence ? ` da competência ${f.competence}` : ''}?`,
+        )
+    )
+        router.post(issueAll().url, {
+            competence: f.competence || undefined,
+            failed: true,
+        });
+}
 </script>
 
 <template>
@@ -67,6 +81,12 @@ function issueDrafts() {
         description="Rascunhos são gerados a partir das receitas; a emissão roda em fila, com nova tentativa automática em falhas de comunicação."
     >
         <template #actions>
+            <Button
+                v-if="canOperate && failed"
+                variant="outline"
+                @click="retryFailed"
+                >Reenviar {{ failed }} com falha</Button
+            >
             <Button v-if="canOperate && drafts" @click="issueDrafts"
                 >Emitir {{ drafts }} rascunho(s)</Button
             >

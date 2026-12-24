@@ -23,7 +23,7 @@ class IssueInvoiceJob implements ShouldQueue
 
     public function __construct(public int $invoiceId)
     {
-        $this->onQueue('nfse');
+        $this->onQueue(config('queue.queues.nfse'));
     }
 
     public function middleware(): array

@@ -60,3 +60,31 @@ Artisan::command('nfse:certificates-check', function () {
 Schedule::command('nfse:sync')->everyFifteenMinutes()->withoutOverlapping();
 Schedule::command('nfse:auto-issue')->dailyAt('06:00')->withoutOverlapping();
 Schedule::command('nfse:certificates-check')->weeklyOn(1, '08:00');
+
+/*
+| Fila externa (RabbitMQ/CloudAMQP), mesmo esquema do sisbrasfute.
+|
+| Na Hostinger não dá para manter um "queue:work" rodando. Os jobs ficam
+| guardados no RabbitMQ e, a cada minuto, o agendador (cron do hPanel ->
+| schedule:run) sobe um worker por fila que processa o que houver e sai
+| (--stop-when-empty / --max-time), sem virar daemon e sem sobrepor a próxima
+| execução. Latência máxima de ~1 min. Tentativas/backoff/timeout vêm de cada job.
+|
+| Só vale com QUEUE_CONNECTION=rabbitmq. No Docker local (fila "database")
+| quem processa é o container emissor_nf_worker.
+*/
+if (config('queue.default') === 'rabbitmq') {
+    // Emissão de notas (+ fila padrão, para qualquer outro job sem fila explícita)
+    Schedule::command('queue:work rabbitmq --queue='.config('queue.queues.nfse').','.config('queue.queues.default').' --stop-when-empty --max-time=50 --sleep=1')
+        ->name('drain-nfse-queue')
+        ->everyMinute()
+        ->withoutOverlapping(10)
+        ->runInBackground();
+
+    // Importação de receitas: fila própria, para uma importação longa não atrasar a emissão
+    Schedule::command('queue:work rabbitmq --queue='.config('queue.queues.import').' --stop-when-empty --max-time=50 --sleep=1')
+        ->name('drain-import-queue')
+        ->everyMinute()
+        ->withoutOverlapping(30)
+        ->runInBackground();
+}

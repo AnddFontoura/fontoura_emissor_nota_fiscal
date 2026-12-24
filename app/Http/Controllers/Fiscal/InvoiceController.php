@@ -122,13 +122,23 @@ class InvoiceController extends Controller
         return back();
     }
 
-    /** Enfileira todas as notas em rascunho (opcionalmente de uma competência). */
+    /**
+     * Enfileira todas as notas em rascunho (opcionalmente de uma competência).
+     * Com failed=1, reenvia as rejeitadas e com erro (a DPS reaproveita o número reservado).
+     */
     public function issueAll(Request $request): RedirectResponse
     {
         Gate::authorize('operate-company');
-        $competence = $request->validate(['competence' => ['nullable', 'date_format:Y-m']])['competence'] ?? null;
+        $data = $request->validate([
+            'competence' => ['nullable', 'date_format:Y-m'],
+            'failed' => ['nullable', 'boolean'],
+        ]);
+        $competence = $data['competence'] ?? null;
+        $statuses = ($data['failed'] ?? false)
+            ? [InvoiceStatus::Rejected, InvoiceStatus::Error]
+            : [InvoiceStatus::Draft];
 
-        $ids = Invoice::query()->where('status', InvoiceStatus::Draft)
+        $ids = Invoice::query()->whereIn('status', $statuses)
             ->when($competence, fn ($q) => $q->whereDate('competence', $competence.'-01'))
             ->pluck('id');
 

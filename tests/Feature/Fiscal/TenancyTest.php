@@ -4,9 +4,11 @@ namespace Tests\Feature\Fiscal;
 
 use App\Enums\CompanyRole;
 use App\Enums\InvoiceStatus;
+use App\Jobs\IssueInvoiceJob;
 use App\Models\Invoice;
 use App\Models\User;
 use Illuminate\Foundation\Testing\RefreshDatabase;
+use Illuminate\Support\Facades\Queue;
 use Tests\Support\FiscalFixtures;
 use Tests\TestCase;
 
@@ -54,6 +56,25 @@ class TenancyTest extends TestCase
         $this->actingAs($viewer)->post("/invoices/{$invoice->uuid}/issue")->assertForbidden();
         $this->actingAs($viewer)->put('/company', [])->assertForbidden();
         $this->actingAs($viewer)->get('/dashboard')->assertOk();
+    }
+
+    public function test_bulk_retry_requeues_only_failed_invoices(): void
+    {
+        Queue::fake();
+        $owner = User::factory()->create();
+        $company = $this->makeCompany($owner);
+        $draft = $this->invoiceFor($company->id);
+        $rejected = $this->invoiceFor($company->id);
+        $rejected->update(['status' => InvoiceStatus::Rejected]);
+        $error = $this->invoiceFor($company->id);
+        $error->update(['status' => InvoiceStatus::Error]);
+
+        $this->actingAs($owner)->post('/invoices/issue-all', ['failed' => true])->assertRedirect();
+
+        $this->assertSame(InvoiceStatus::Queued, $rejected->fresh()->status);
+        $this->assertSame(InvoiceStatus::Queued, $error->fresh()->status);
+        $this->assertSame(InvoiceStatus::Draft, $draft->fresh()->status);
+        Queue::assertPushed(IssueInvoiceJob::class, 2);
     }
 
     public function test_company_creation_makes_user_owner(): void

@@ -4,11 +4,12 @@ FROM php:8.4-fpm
 # - openssl/dom/xml: leitura do certificado A1 (.pfx) e assinatura XMLDSig da DPS
 # - zlib: compressão GZip exigida pela API da NFS-e Nacional
 # - intl/bcmath: formatação e cálculos monetários
+# - sockets: php-amqplib (fila RabbitMQ/CloudAMQP, igual ao sisbrasfute)
 RUN apt-get update && apt-get install -y --no-install-recommends \
         git curl unzip zip libzip-dev libicu-dev libxml2-dev libonig-dev \
         libpng-dev libjpeg-dev libfreetype6-dev \
     && docker-php-ext-configure gd --with-freetype --with-jpeg \
-    && docker-php-ext-install pdo_mysql mbstring bcmath intl zip gd pcntl dom xml \
+    && docker-php-ext-install pdo_mysql mbstring bcmath intl zip gd pcntl dom xml sockets \
     && apt-get clean && rm -rf /var/lib/apt/lists/*
 
 # OpenSSL 3 não lê PFX com algoritmos legados (RC2/3DES), comuns em certificados

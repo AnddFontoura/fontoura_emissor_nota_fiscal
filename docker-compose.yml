@@ -34,7 +34,7 @@ services:
         restart: unless-stopped
         volumes:
             - ./:/var/www
-        command: php artisan queue:work --queue=nfse,import,default --tries=3 --backoff=30 --max-time=3600
+        command: php artisan queue:work --queue=emissor_nfse,emissor_import,emissor_default,default --tries=3 --backoff=30 --max-time=3600
         depends_on: [app, db]
         networks: [emissor]
 

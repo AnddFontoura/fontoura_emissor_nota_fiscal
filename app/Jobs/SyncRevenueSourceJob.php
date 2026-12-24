@@ -20,7 +20,7 @@ class SyncRevenueSourceJob implements ShouldBeUnique, ShouldQueue
 
     public function __construct(public int $sourceId)
     {
-        $this->onQueue('import');
+        $this->onQueue(config('queue.queues.import'));
     }
 
     public function uniqueId(): string
