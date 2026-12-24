@@ -16,6 +16,8 @@ final class LoadedCertificate
         public readonly string $privateKeyPem,
         public readonly array $chain,
         public readonly CertificateInfo $info,
+        /** Arquivo original com algoritmos legados (RC2/3DES), lido pelo fallback em PHP. */
+        public readonly bool $legacyFormat = false,
     ) {}
 
     public function privateKey(): OpenSSLAsymmetricKey

@@ -9,21 +9,31 @@ use Carbon\CarbonImmutable;
 /** Abre arquivos PKCS#12 (.pfx/.p12) de certificados A1 ICP-Brasil. */
 class CertificateReader
 {
+    public function __construct(private readonly LegacyPkcs12Reader $legacyReader) {}
+
     public function read(string $pfxBinary, string $password): LoadedCertificate
     {
         $bag = [];
+        $legacyFormat = false;
 
         if (! openssl_pkcs12_read($pfxBinary, $bag, $password)) {
-            $error = '';
+            $errors = '';
             while ($msg = openssl_error_string()) {
-                $error = $msg;
+                $errors .= $msg."\n";
             }
 
-            throw new CertificateException(
-                str_contains($error, 'mac verify failure')
-                    ? 'Senha do certificado incorreta.'
-                    : 'Não foi possível abrir o certificado. Verifique se é um A1 (.pfx/.p12) válido.'
-            );
+            if (str_contains($errors, 'mac verify failure')) {
+                throw new CertificateException('Senha do certificado incorreta.');
+            }
+
+            // OpenSSL 3 sem o provider "legacy" (hospedagem compartilhada) não
+            // decifra RC2/3DES, comuns nos A1 das ACs brasileiras: lê em PHP puro.
+            if (! str_contains($errors, 'unsupported')) {
+                throw new CertificateException('Não foi possível abrir o certificado. Verifique se é um A1 (.pfx/.p12) válido.');
+            }
+
+            $bag = $this->legacyReader->read($pfxBinary, $password);
+            $legacyFormat = true;
         }
 
         $info = $this->inspect($bag['cert']);
@@ -33,7 +43,30 @@ class CertificateReader
             privateKeyPem: $bag['pkey'],
             chain: array_values($bag['extracerts'] ?? []),
             info: $info,
+            legacyFormat: $legacyFormat,
         );
+    }
+
+    /**
+     * Regrava o certificado num PKCS#12 moderno (AES/PBKDF2, padrão do OpenSSL 3),
+     * com a mesma senha, para não depender do fallback legado nas próximas leituras.
+     */
+    public function export(LoadedCertificate $certificate, string $password): string
+    {
+        $pfx = '';
+        $ok = openssl_pkcs12_export(
+            $certificate->certificatePem,
+            $pfx,
+            $certificate->privateKey(),
+            $password,
+            $certificate->chain === [] ? [] : ['extracerts' => $certificate->chain],
+        );
+
+        if (! $ok || $pfx === '') {
+            throw new CertificateException('Não foi possível converter o certificado.');
+        }
+
+        return $pfx;
     }
 
     public function load(Certificate $certificate): LoadedCertificate

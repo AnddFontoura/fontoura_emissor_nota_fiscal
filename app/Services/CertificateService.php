@@ -22,6 +22,12 @@ class CertificateService
         $loaded = $this->reader->read($pfxBinary, $password);
         $info = $loaded->info;
 
+        // Arquivo com algoritmos legados (RC2/3DES): guarda já convertido para
+        // AES, para a emissão não depender do fallback em PHP a cada leitura.
+        if ($loaded->legacyFormat) {
+            $pfxBinary = $this->reader->export($loaded, $password);
+        }
+
         if ($info->validTo->isPast()) {
             throw new CertificateException('Este certificado venceu em '.$info->validTo->format('d/m/Y').'.');
         }
